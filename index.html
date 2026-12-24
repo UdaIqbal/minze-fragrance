@@ -1396,7 +1396,7 @@ tr:hover td{background:#fcf7ee}
 </div>
 
 <script>
-const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbyCUPcVCzBDeAJ609cGSBolZ0na7oc-8tS8oPdoMlfc0axLJADYPh2woDJSs29ZDa6F/exec';
+const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbzP36ukdmtDSD14QDphf2Zu0OZWUD8fS2KY01wwOyjv-9M_ACFH7Oup7FMtRn4AGH-L/exec';
 const GAS_URL_KEY = 'minze_gas_url_v1';
 
 const KEY='minze_atelier_system_v1';
@@ -1461,7 +1461,9 @@ let welcomeTimer=null;
 let historyTab='sale';
 let syncTimer=null;
 
-function getGasUrl(){ const saved=(localStorage.getItem(GAS_URL_KEY)||'').trim(); return saved || DEFAULT_GAS_URL.trim(); }
+function getGasUrl(){
+  const saved = (localStorage.getItem(GAS_URL_KEY) || '').trim();
+  return saved || DEFAULT_GAS_URL.trim(); }
 function saveGasUrl(){
   const val=$('gasUrlInput').value.trim();
   if(val) localStorage.setItem(GAS_URL_KEY,val); else localStorage.removeItem(GAS_URL_KEY);
@@ -1474,52 +1476,72 @@ function setSyncBadge(state,text){
   if(al) al.textContent='Status Google Sheets: '+text;
 }
 
-async function syncToSheet(showAlert=false){
-  const url=getGasUrl();
-  if(!url){setSyncBadge('','belum diatur');return;}
-  setSyncBadge('','menyimpan...');
-  try{
-    await fetch(url,{
-      method:'POST', mode:'no-cors',
-      headers:{'Content-Type':'text/plain;charset=utf-8'},
-      body:JSON.stringify({
-        action:'sync',
-        db:{
-          products:db.products, sales:db.sales, incoming:db.incoming,
-          returns:db.returns, supplies:db.supplies, capitals:db.capitals,
-          expenses:db.expenses
+let isSyncing = false;
+
+async function syncToSheet(showAlert = false) {
+  const url = getGasUrl();
+  if (!url) { setSyncBadge('', 'belum diatur'); return; }
+  if (isSyncing) return;
+  isSyncing = true;
+  setSyncBadge('', 'menyimpan...');
+  try {
+    await fetch(url, {
+      method: 'POST',
+      mode: 'no-cors',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        action: 'sync',
+        db: {
+          products: db.products,
+          sales: db.sales,
+          incoming: db.incoming,
+          returns: db.returns,
+          supplies: db.supplies,
+          capitals: db.capitals,
+          expenses: db.expenses
         }
       })
     });
-    const t=new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
-    setSyncBadge('ok','tersinkron '+t);
-    if(showAlert) alert('Data berhasil dikirim ke Google Sheets!');
-  }catch(e){
-    setSyncBadge('err','gagal kirim');
-    if(showAlert) alert('Gagal mengirim data ke Google Sheets: '+e.message);
+    const t = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+    setSyncBadge('ok', 'terkirim ' + t);
+    if (showAlert) alert('Data dikirim ke Google Sheets. Cek di perangkat lain dengan tombol Refresh Sheet.');
+  } catch (e) {
+    setSyncBadge('err', 'gagal kirim');
+    if (showAlert) alert('Gagal mengirim data ke Google Sheets: ' + e.message);
+  } finally {
+    isSyncing = false;
   }
 }
 
-async function pullFromSheet(showAlert=false){
-  const url=getGasUrl();
-  if(!url){setSyncBadge('','belum diatur');return;}
-  setSyncBadge('','menarik data...');
-  try{
-    const res=await fetch(url+(url.includes('?')?'&':'?')+'t='+Date.now(),{cache:'no-store'});
-    const data=await res.json();
-    if(!data.ok||!data.db) throw new Error(data.error||'Respon JSON tidak valid');
-    const mergedSupplies=Array.isArray(data.db.supplies)?data.db.supplies:(db.supplies||[]);
-    const mergedCapitals=Array.isArray(data.db.capitals)?data.db.capitals:(db.capitals||[]);
-    const mergedExpenses=Array.isArray(data.db.expenses)?data.db.expenses:(db.expenses||[]);
-    db=normalizeDB({...data.db,supplies:mergedSupplies,capitals:mergedCapitals,expenses:mergedExpenses,archives:db.archives||[]});
-    localStorage.setItem(KEY,JSON.stringify(db));
+async function pullFromSheet(showAlert = false) {
+  const url = getGasUrl();
+  if (!url) { setSyncBadge('', 'belum diatur'); return; }
+  if (isSyncing) return; // Jangan tarik data saat masih proses menyimpan
+  setSyncBadge('', 'menarik data...');
+  try {
+    const res = await fetch(url + (url.includes('?') ? '&' : '?') + 't=' + Date.now(), { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+    if (!data.ok || !data.db) throw new Error(data.error || 'Respon JSON tidak valid');
+
+    db = normalizeDB({
+      products: Array.isArray(data.db.products) ? data.db.products : [],
+      sales: Array.isArray(data.db.sales) ? data.db.sales : [],
+      incoming: Array.isArray(data.db.incoming) ? data.db.incoming : [],
+      returns: Array.isArray(data.db.returns) ? data.db.returns : [],
+      supplies: Array.isArray(data.db.supplies) ? data.db.supplies : [],
+      capitals: Array.isArray(data.db.capitals) ? data.db.capitals : [],
+      expenses: Array.isArray(data.db.expenses) ? data.db.expenses : [],
+      archives: db.archives || []
+    });
+    localStorage.setItem(KEY, JSON.stringify(db));
     refresh();
-    const t=new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
-    setSyncBadge('ok','terupdate '+t);
-    if(showAlert) alert('Data terbaru dari Google Sheets berhasil dimuat!');
-  }catch(e){
-    setSyncBadge('err','gagal tarik');
-    if(showAlert) alert('Gagal tarik data dari Google Sheets: '+e.message);
+    const t = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+    setSyncBadge('ok', 'terupdate ' + t);
+    if (showAlert) alert('Data terbaru dari Google Sheets berhasil dimuat!');
+  } catch (e) {
+    setSyncBadge('err', 'gagal tarik');
+    if (showAlert) alert('Gagal tarik data dari Google Sheets: ' + e.message);
   }
 }
 
