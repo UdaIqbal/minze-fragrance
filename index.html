@@ -1591,20 +1591,75 @@ function updateAccount(){
 }
 
 function normalizeDB(raw){
-  const d=raw&&typeof raw==='object'?raw:{};
-  const fixSale=s=>({...s,date:normDate(s.date),total:+s.total||0,items:Array.isArray(s.items)?s.items:[]});
-  const fixSupply=x=>({...x,id:x.id||crypto.randomUUID(),date:normDate(x.date),category:SUP_LABELS[x.category]?x.category:'lain',qty:+x.qty||0,price:+x.price||0,total:(+x.total)||((+x.qty||0)*(+x.price||0))});
-  const fixCapital=c=>({...c,id:c.id||crypto.randomUUID(),date:normDate(c.date),investor:String(c.investor)==='2'?'2':'1',amount:+c.amount||0,note:c.note||''});
-  const fixExpense=e=>({...e,id:e.id||crypto.randomUUID(),date:normDate(e.date),category:EXP_LABELS[e.category]?e.category:'lain',name:e.name||'-',amount:+e.amount||0,method:e.method||'Tunai',note:e.note||''});
-  return{
-    products:Array.isArray(d.products)?d.products:[],
-    sales:Array.isArray(d.sales)?d.sales.map(fixSale):[],
-    incoming:Array.isArray(d.incoming)?d.incoming.map(x=>({...x,date:normDate(x.date)})):[],
-    returns:Array.isArray(d.returns)?d.returns.map(r=>({...r,date:normDate(r.date)})):[],
-    supplies:Array.isArray(d.supplies)?d.supplies.map(fixSupply):[],
-    capitals:Array.isArray(d.capitals)?d.capitals.map(fixCapital):[],
-    expenses:Array.isArray(d.expenses)?d.expenses.map(fixExpense):[],
-    archives:Array.isArray(d.archives)?d.archives:[]
+  const d = raw && typeof raw === 'object' ? raw : {};
+
+  const fixSale = s => ({
+    ...s,
+    date: normDate(s.date),
+    total: +s.total || 0,
+    items: Array.isArray(s.items) ? s.items : []
+  });
+  const isValidSale = s =>
+    (String(s.no || '').trim() !== '') ||
+    (Array.isArray(s.items) && s.items.length > 0) ||
+    (+s.total > 0);
+
+  const fixIncoming = x => ({ ...x, date: normDate(x.date) });
+  const isValidIncoming = x =>
+    (String(x.name || '').trim() !== '' && String(x.name || '').trim() !== '-') ||
+    (String(x.code || '').trim() !== '') ||
+    (+x.qty > 0);
+
+  const fixReturn = r => ({ ...r, date: normDate(r.date) });
+  const isValidReturn = r =>
+    (String(r.name || '').trim() !== '' && String(r.name || '').trim() !== '-') ||
+    (String(r.code || '').trim() !== '') ||
+    (+r.qty > 0);
+
+  const fixSupply = x => ({
+    ...x,
+    id: x.id || crypto.randomUUID(),
+    date: normDate(x.date),
+    category: SUP_LABELS[x.category] ? x.category : 'lain',
+    qty: +x.qty || 0,
+    price: +x.price || 0,
+    total: (+x.total) || ((+x.qty || 0) * (+x.price || 0))
+  });
+  const isValidSupply = x =>
+    String(x.name || '').trim() !== '' && ((+x.qty > 0) || (+x.total > 0));
+
+  const fixCapital = c => ({
+    ...c,
+    id: c.id || crypto.randomUUID(),
+    date: normDate(c.date),
+    investor: String(c.investor) === '2' ? '2' : '1',
+    amount: +c.amount || 0,
+    note: c.note || ''
+  });
+  const isValidCapital = c => +c.amount > 0;
+
+  const fixExpense = e => ({
+    ...e,
+    id: e.id || crypto.randomUUID(),
+    date: normDate(e.date),
+    category: EXP_LABELS[e.category] ? e.category : 'lain',
+    name: e.name || '-',
+    amount: +e.amount || 0,
+    method: e.method || 'Tunai',
+    note: e.note || ''
+  });
+  const isValidExpense = e =>
+    String(e.name || '').trim() !== '' && String(e.name || '').trim() !== '-' && (+e.amount > 0);
+
+  return {
+    products: Array.isArray(d.products) ? d.products.filter(p => String(p?.name || '').trim() !== '') : [],
+    sales: Array.isArray(d.sales) ? d.sales.map(fixSale).filter(isValidSale) : [],
+    incoming: Array.isArray(d.incoming) ? d.incoming.map(fixIncoming).filter(isValidIncoming) : [],
+    returns: Array.isArray(d.returns) ? d.returns.map(fixReturn).filter(isValidReturn) : [],
+    supplies: Array.isArray(d.supplies) ? d.supplies.map(fixSupply).filter(isValidSupply) : [],
+    capitals: Array.isArray(d.capitals) ? d.capitals.map(fixCapital).filter(isValidCapital) : [],
+    expenses: Array.isArray(d.expenses) ? d.expenses.map(fixExpense).filter(isValidExpense) : [],
+    archives: Array.isArray(d.archives) ? d.archives : []
   };
 }
 function load(){
@@ -1930,10 +1985,9 @@ function perfumeInitials(name,code){
 }
 
 function parseDateParts(dateStr){
-  const n=normDate(dateStr), m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(n);
-  if(m)return{year:m[1],year2:m[1].slice(-2),month:m[2],day:m[3],ym:m[1]+'-'+m[2]};
-  const d=new Date(), y=String(d.getFullYear()), mo=String(d.getMonth()+1).padStart(2,'0'), da=String(d.getDate()).padStart(2,'0');
-  return{year:y,year2:y.slice(-2),month:mo,day:da,ym:y+'-'+mo};
+  const n = normDate(dateStr), m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(n);
+  if (m) return { year: m[1], year2: m[1].slice(-2), month: m[2], day: m[3], ym: m[1] + '-' + m[2] };
+  return { year: '', year2: '', month: '', day: '', ym: '' };
 }
 
 function nextTxNumber(initials, dateStr) {
