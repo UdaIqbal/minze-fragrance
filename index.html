@@ -1303,7 +1303,7 @@ tr:hover td{background:#fcf7ee}
     <b>Koneksi Google Apps Script (Multi-User Sync)</b>
     <p class="muted" style="margin-top:4px">Sudah terhubung ke URL Web App default kamu. Ganti &amp; simpan jika nanti melakukan deployment baru.</p>
     <div class="row" style="margin-top:10px">
-      <input id="gasUrlInput" placeholder="https://script.google.com/macros/s/AKfycbxKc7_UtGhGAV03vGYOCjHQJxZiAlJoXYSnhmz7-JMEbGJzAG7V8S9gS4NMF8wXW7O3NA/exec" style="flex:1">
+      <input id="gasUrlInput" placeholder="https://script.google.com/macros/s/AKfycbyQaNjzGkFq5I2AgyI70DYehGyHK3InXxSDVor7wh-TZDZHF5BQZuBiU1BJOEjv1zhTgg/exec" style="flex:1">
       <button class="primary" onclick="saveGasUrl()">Simpan URL</button>
       <button class="gold" onclick="pullFromSheet(true)">↻ Tarik Data</button>
       <button class="outline" onclick="syncToSheet(true)">↑ Kirim Sekarang</button>
@@ -1477,14 +1477,14 @@ function setSyncBadge(state,text){
 }
 
 let isSyncing = false;
-let lastSaveTime = 0; // Tambahkan ini
+let lastSaveTime = 0;
 
 async function syncToSheet(showAlert = false) {
   const url = getGasUrl();
   if (!url) { setSyncBadge('', 'belum diatur'); return; }
   if (isSyncing) return;
   isSyncing = true;
-  lastSaveTime = Date.now(); // Catat waktu simpan
+  lastSaveTime = Date.now();
   setSyncBadge('', 'menyimpan...');
   try {
     await fetch(url, {
@@ -1518,41 +1518,9 @@ async function syncToSheet(showAlert = false) {
 async function pullFromSheet(showAlert = false) {
   const url = getGasUrl();
   if (!url) { setSyncBadge('', 'belum diatur'); return; }
-  // Jangan tarik data otomatis jika baru saja menyimpan (kurang dari 15 detik)
+  // Jangan tarik data otomatis jika sedang menyimpan atau baru saja menyimpan (kurang dari 15 detik)
   if (!showAlert && (isSyncing || (Date.now() - lastSaveTime < 15000))) return;
-  
-  setSyncBadge('', 'menarik data...');
-  try {
-    const res = await fetch(url + (url.includes('?') ? '&' : '?') + 't=' + Date.now(), { cache: 'no-store' });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const data = await res.json();
-    if (!data.ok || !data.db) throw new Error(data.error || 'Respon JSON tidak valid');
 
-    db = normalizeDB({
-      products: Array.isArray(data.db.products) ? data.db.products : [],
-      sales: Array.isArray(data.db.sales) ? data.db.sales : [],
-      incoming: Array.isArray(data.db.incoming) ? data.db.incoming : [],
-      returns: Array.isArray(data.db.returns) ? data.db.returns : [],
-      supplies: Array.isArray(data.db.supplies) ? data.db.supplies : [],
-      capitals: Array.isArray(data.db.capitals) ? data.db.capitals : [],
-      expenses: Array.isArray(data.db.expenses) ? data.db.expenses : [],
-      archives: db.archives || []
-    });
-    localStorage.setItem(KEY, JSON.stringify(db));
-    refresh();
-    const t = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
-    setSyncBadge('ok', 'terupdate ' + t);
-    if (showAlert) alert('Data terbaru dari Google Sheets berhasil dimuat!');
-  } catch (e) {
-    setSyncBadge('err', 'gagal tarik');
-    if (showAlert) alert('Gagal tarik data dari Google Sheets: ' + e.message);
-  }
-}
-
-async function pullFromSheet(showAlert = false) {
-  const url = getGasUrl();
-  if (!url) { setSyncBadge('', 'belum diatur'); return; }
-  if (isSyncing) return; // Jangan tarik data saat masih proses menyimpan
   setSyncBadge('', 'menarik data...');
   try {
     const res = await fetch(url + (url.includes('?') ? '&' : '?') + 't=' + Date.now(), { cache: 'no-store' });
@@ -1943,7 +1911,6 @@ function renderAccounting() {
   if (!$('accIncomeStatement')) return;
   const a = getAccountingData();
 
-  // 1. Laba Rugi
   let opexRowsHtml = Object.entries(a.opexByCat).map(([k, v]) => accRow('&nbsp;&nbsp;• ' + (EXP_LABELS[k] || k), '−' + money(v), 'var(--red)')).join('');
   $('accIncomeStatement').innerHTML = `
     ${accRow('Penjualan Kotor', money(a.grossSales), 'var(--green)')}
@@ -1959,7 +1926,6 @@ function renderAccounting() {
     ${accRow('LABA / (RUGI) BERSIH', money(a.netProfit), a.netProfit < 0 ? 'var(--red)' : 'var(--green)', true)}
   `;
 
-  // 2. Arus Kas
   $('accCashFlow').innerHTML = `
     <div style="font-size:11px;font-weight:800;color:var(--primary);margin:6px 0 2px;text-transform:uppercase">A. Aktivitas Operasi</div>
     ${accRow('&nbsp;&nbsp;Penerimaan Penjualan Bersih', '+' + money(a.netRevenue), 'var(--green)')}
@@ -1977,7 +1943,6 @@ function renderAccounting() {
     ${accRow('SALDO KAS AKHIR (A+B+C)', money(a.endingCash), a.endingCash < 0 ? 'var(--red)' : 'var(--primary)', true)}
   `;
 
-  // 3. Neraca Sederhana
   const isBalanced = Math.abs(a.balanceDiff) <= 1000;
   if ($('accBalanceCheck')) {
     $('accBalanceCheck').className = 'pill ' + (isBalanced ? 'in' : 'low');
@@ -2429,7 +2394,6 @@ function getSupplyProductSummary() {
     soldByAroma[k] = (soldByAroma[k] || 0) + (+i.qty || 0);
   });
 
-  // Hitung retur yang dikembalikan ke stok (+)
   const restockByAroma = {};
   allReturnsData().filter(r => r.stockAction === 'restock').forEach(r => {
     const k = String(r.name || '').trim().replace(/\s+/g, ' ').toLowerCase();
@@ -2713,8 +2677,6 @@ function dashboard(){
 
   const { list, readyTotal, humanErrorQty } = getSupplyProductSummary();
   const totalIn = readyTotal + humanErrorQty;
-
-  // Stok tersedia diambil langsung dari akumulasi stok per aroma (tidak di-clamp paksa ke 0)
   const totalStock = list.reduce((n, p) => n + (+p.stok || 0), 0);
 
   $('dRevenue').textContent = money(rev);
