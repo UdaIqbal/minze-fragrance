@@ -1477,12 +1477,14 @@ function setSyncBadge(state,text){
 }
 
 let isSyncing = false;
+let lastSaveTime = 0; // Tambahkan ini
 
 async function syncToSheet(showAlert = false) {
   const url = getGasUrl();
   if (!url) { setSyncBadge('', 'belum diatur'); return; }
   if (isSyncing) return;
   isSyncing = true;
+  lastSaveTime = Date.now(); // Catat waktu simpan
   setSyncBadge('', 'menyimpan...');
   try {
     await fetch(url, {
@@ -1504,12 +1506,46 @@ async function syncToSheet(showAlert = false) {
     });
     const t = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
     setSyncBadge('ok', 'terkirim ' + t);
-    if (showAlert) alert('Data dikirim ke Google Sheets. Cek di perangkat lain dengan tombol Refresh Sheet.');
+    if (showAlert) alert('Data dikirim ke Google Sheets.');
   } catch (e) {
     setSyncBadge('err', 'gagal kirim');
     if (showAlert) alert('Gagal mengirim data ke Google Sheets: ' + e.message);
   } finally {
     isSyncing = false;
+  }
+}
+
+async function pullFromSheet(showAlert = false) {
+  const url = getGasUrl();
+  if (!url) { setSyncBadge('', 'belum diatur'); return; }
+  // Jangan tarik data otomatis jika baru saja menyimpan (kurang dari 15 detik)
+  if (!showAlert && (isSyncing || (Date.now() - lastSaveTime < 15000))) return;
+  
+  setSyncBadge('', 'menarik data...');
+  try {
+    const res = await fetch(url + (url.includes('?') ? '&' : '?') + 't=' + Date.now(), { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+    if (!data.ok || !data.db) throw new Error(data.error || 'Respon JSON tidak valid');
+
+    db = normalizeDB({
+      products: Array.isArray(data.db.products) ? data.db.products : [],
+      sales: Array.isArray(data.db.sales) ? data.db.sales : [],
+      incoming: Array.isArray(data.db.incoming) ? data.db.incoming : [],
+      returns: Array.isArray(data.db.returns) ? data.db.returns : [],
+      supplies: Array.isArray(data.db.supplies) ? data.db.supplies : [],
+      capitals: Array.isArray(data.db.capitals) ? data.db.capitals : [],
+      expenses: Array.isArray(data.db.expenses) ? data.db.expenses : [],
+      archives: db.archives || []
+    });
+    localStorage.setItem(KEY, JSON.stringify(db));
+    refresh();
+    const t = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+    setSyncBadge('ok', 'terupdate ' + t);
+    if (showAlert) alert('Data terbaru dari Google Sheets berhasil dimuat!');
+  } catch (e) {
+    setSyncBadge('err', 'gagal tarik');
+    if (showAlert) alert('Gagal tarik data dari Google Sheets: ' + e.message);
   }
 }
 
@@ -2502,7 +2538,6 @@ function renderCart(){
 }
 async function checkout(){
   if (!cart.length) return alert('Keranjang masih kosong.');
-  await pullFromSheet(false);
   const catalog = getSaleCatalog();
   for (const l of cart) { const p = catalog.find(x => x.id === l.id); if (!p || p.stock < l.qty) return alert('Stok tidak mencukupi untuk ' + (p ? p.name : 'item') + '.'); }
   const items = cart.map(l => {
