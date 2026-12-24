@@ -1303,7 +1303,7 @@ tr:hover td{background:#fcf7ee}
     <b>Koneksi Google Apps Script (Multi-User Sync)</b>
     <p class="muted" style="margin-top:4px">Sudah terhubung ke URL Web App default kamu. Ganti &amp; simpan jika nanti melakukan deployment baru.</p>
     <div class="row" style="margin-top:10px">
-      <input id="gasUrlInput" placeholder="https://script.google.com/macros/s/AKfycbyQaNjzGkFq5I2AgyI70DYehGyHK3InXxSDVor7wh-TZDZHF5BQZuBiU1BJOEjv1zhTgg/exec" style="flex:1">
+      <input id="gasUrlInput" placeholder="https://script.google.com/macros/s/AKfycbxKc7_UtGhGAV03vGYOCjHQJxZiAlJoXYSnhmz7-JMEbGJzAG7V8S9gS4NMF8wXW7O3NA/exec" style="flex:1">
       <button class="primary" onclick="saveGasUrl()">Simpan URL</button>
       <button class="gold" onclick="pullFromSheet(true)">↻ Tarik Data</button>
       <button class="outline" onclick="syncToSheet(true)">↑ Kirim Sekarang</button>
@@ -1518,15 +1518,23 @@ async function syncToSheet(showAlert = false) {
 async function pullFromSheet(showAlert = false) {
   const url = getGasUrl();
   if (!url) { setSyncBadge('', 'belum diatur'); return; }
-  // Jangan tarik data otomatis jika sedang menyimpan atau baru saja menyimpan (kurang dari 15 detik)
   if (!showAlert && (isSyncing || (Date.now() - lastSaveTime < 15000))) return;
 
   setSyncBadge('', 'menarik data...');
   try {
-    const res = await fetch(url + (url.includes('?') ? '&' : '?') + 't=' + Date.now(), { cache: 'no-store' });
+    const res = await fetch(url + (url.includes('?') ? '&' : '?') + 't=' + Date.now(), {
+      method: 'GET',
+      cache: 'no-store'
+    });
     if (!res.ok) throw new Error('HTTP ' + res.status);
-    const data = await res.json();
-    if (!data.ok || !data.db) throw new Error(data.error || 'Respon JSON tidak valid');
+    const text = await res.text();
+    let data;
+    try {
+      data = JSON.parse(text);
+    } catch {
+      throw new Error('Respon bukan JSON (cek Deploy Apps Script -> Execute as: Me, Who has access: Anyone)');
+    }
+    if (!data.ok || !data.db) throw new Error(data.error || 'Format JSON dari Sheet tidak valid');
 
     db = normalizeDB({
       products: Array.isArray(data.db.products) ? data.db.products : [],
@@ -1619,12 +1627,18 @@ function updateAccount(){
 function normalizeDB(raw){
   const d = raw && typeof raw === 'object' ? raw : {};
 
-  const fixSale = s => ({
-    ...s,
-    date: normDate(s.date),
-    total: +s.total || 0,
-    items: Array.isArray(s.items) ? s.items : []
-  });
+  const fixSale = s => {
+    let items = s.items;
+    if (typeof items === 'string') {
+      try { items = JSON.parse(items); } catch { items = []; }
+    }
+    return {
+      ...s,
+      date: normDate(s.date),
+      total: +s.total || 0,
+      items: Array.isArray(items) ? items : []
+    };
+  };
   const isValidSale = s =>
     (String(s.no || '').trim() !== '') ||
     (Array.isArray(s.items) && s.items.length > 0) ||
